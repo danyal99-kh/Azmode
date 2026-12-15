@@ -82,7 +82,7 @@ class _LoginPageState extends State<LoginPage> {
                         SizedBox(height: rs.lg),
 
                         Text(
-                          'ورود به آزموده',
+                          'ورود به فروشگاه آزموده',
                           textAlign: TextAlign.center,
                           style: context.textStyles.headlineSmall,
                         ),
