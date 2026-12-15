@@ -184,7 +184,7 @@ class ProductImage extends StatelessWidget {
           raw,
           fit: fit,
           cacheWidth: cacheW,
-          errorBuilder: (_, __, ___) => _placeholder(context, iconSize),
+          errorBuilder: (_, _, _) => _placeholder(context, iconSize),
         );
       case ProductImageSource.url:
         return Image.network(
@@ -197,7 +197,7 @@ class ProductImage extends StatelessWidget {
             if (progress == null) return child;
             return _placeholder(context, iconSize, loading: true);
           },
-          errorBuilder: (_, __, ___) => _placeholder(context, iconSize),
+          errorBuilder: (_, _, _) => _placeholder(context, iconSize),
         );
       case ProductImageSource.base64:
         final bytes = Base64ImageCache.decode(raw);
@@ -207,7 +207,7 @@ class ProductImage extends StatelessWidget {
           fit: fit,
           cacheWidth: cacheW,
           gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => _placeholder(context, iconSize),
+          errorBuilder: (_, _, _) => _placeholder(context, iconSize),
         );
     }
   }

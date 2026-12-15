@@ -81,13 +81,37 @@ class ProformaProvider extends ChangeNotifier {
   }
 
   /// فقط ادمین. در موفقیت، وضعیت سفارش را در لیست ادمین به‌روزرسانی می‌کند.
+  ///
+  /// [discounts] فقط زمانی فرستاده می‌شود که [newStatus] برابر
+  /// [ProformaStatus.approved] باشد و به‌صورت جداگانه روی هر ردیف اعمال می‌شود.
   Future<String?> updateOrderStatus(
     ProformaOrder order,
-    ProformaStatus newStatus,
-  ) async {
+    ProformaStatus newStatus, {
+    List<Map<String, dynamic>> discounts = const [],
+  }) async {
     try {
-      await _service.updateStatus(order.id, newStatus);
+      await _service.updateStatus(
+        order.id,
+        newStatus,
+        discounts: newStatus == ProformaStatus.approved
+            ? discounts
+            : const [],
+      );
       order.status = newStatus;
+
+      // تخفیف‌های اعمال‌شده را روی آیتم‌های محلی هم می‌گذاریم تا بلافاصله
+      // در فاکتور نمایش داده شوند (بدون نیاز به درخواست مجدد).
+      final percentByItemId = <int, double>{
+        for (final discount in discounts)
+          if (discount['item_id'] is int)
+            discount['item_id'] as int:
+                (discount['discount_percent'] as num).toDouble(),
+      };
+      for (final item in order.items) {
+        final percent = percentByItemId[item.id];
+        if (percent != null) item.discountPercent = percent;
+      }
+
       notifyListeners();
       return null;
     } catch (e) {

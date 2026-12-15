@@ -1,5 +1,6 @@
 import 'package:azmode/pages/product_feed_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../model.dart';
@@ -114,9 +115,9 @@ class _CategoriesPageState extends State<CategoriesPage> {
                 color: AppColors.deepTeal,
                 onRefresh: _onRefresh,
                 child: CustomScrollView(
+                  scrollCacheExtent: ScrollCacheExtent.pixels(600),
                   controller: _scroll.controller,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  cacheExtent: 600,
                   slivers: [
                     ProductFeedSliver(
                       controller: _feed,

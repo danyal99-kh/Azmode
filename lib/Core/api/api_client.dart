@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/io_client.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:azmode/Core/storage/token_storage.dart';
-import 'package:http/http.dart' as http;
 
 import 'api_endpoints.dart';
 
@@ -23,7 +27,35 @@ class ApiClient {
   final String baseUrl;
   final TokenStorage _tokenStorage;
 
+  late final http.Client _httpClient = _createHttpClient();
+
   bool _isRefreshing = false;
+
+  // ============================================================
+  // HTTP CLIENT
+  // ============================================================
+
+  http.Client _createHttpClient() {
+    // فقط در Debug و روی دسکتاپ از Proxy استفاده می‌کنیم.
+    //
+    // Production و Android/iOS همچنان بدون Proxy کار می‌کنند.
+    if (kDebugMode &&
+        (Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
+      final ioClient = HttpClient();
+
+      ioClient.findProxy = (uri) {
+        return 'PROXY 127.0.0.1:10808';
+      };
+
+      return IOClient(ioClient);
+    }
+
+    return http.Client();
+  }
+
+  // ============================================================
+  // GET
+  // ============================================================
 
   Future<dynamic> get(
     String endpoint, {
@@ -37,6 +69,10 @@ class ApiClient {
       headers: headers,
     );
   }
+
+  // ============================================================
+  // POST
+  // ============================================================
 
   Future<dynamic> post(
     String endpoint, {
@@ -53,6 +89,10 @@ class ApiClient {
     );
   }
 
+  // ============================================================
+  // PUT
+  // ============================================================
+
   Future<dynamic> put(
     String endpoint, {
     Map<String, dynamic>? body,
@@ -67,6 +107,10 @@ class ApiClient {
       headers: headers,
     );
   }
+
+  // ============================================================
+  // PATCH
+  // ============================================================
 
   Future<dynamic> patch(
     String endpoint, {
@@ -83,6 +127,10 @@ class ApiClient {
     );
   }
 
+  // ============================================================
+  // DELETE
+  // ============================================================
+
   Future<dynamic> delete(
     String endpoint, {
     bool requiresAuth = false,
@@ -96,10 +144,10 @@ class ApiClient {
     );
   }
 
-  /// درخواست POST با `multipart/form-data` (برای آپلود تصویر).
-  ///
-  /// [fields] فیلدهای معمولی فرم و [files] فایل‌هایی هستند که باید
-  /// آپلود شوند (مثلاً `image`). حداقل یکی از آن‌ها باید مقدار داشته باشد.
+  // ============================================================
+  // POST MULTIPART
+  // ============================================================
+
   Future<dynamic> postMultipart(
     String endpoint, {
     Map<String, String>? fields,
@@ -116,17 +164,20 @@ class ApiClient {
 
     if (requiresAuth) {
       final accessToken = await _tokenStorage.getAccessToken();
+
       if (accessToken == null || accessToken.isEmpty) {
         throw ApiException(
           'برای انجام این درخواست باید وارد حساب شوید.',
           statusCode: 401,
         );
       }
+
       requestHeaders['Authorization'] = 'Bearer $accessToken';
     }
 
     try {
       final request = http.MultipartRequest('POST', uri);
+
       request.headers.addAll(requestHeaders);
 
       if (fields != null) {
@@ -137,13 +188,26 @@ class ApiClient {
         request.files.addAll(files);
       }
 
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 30),
-      );
+      print('=== MULTIPART DEBUG ===');
+      print('POST URL: $uri');
+      print('Fields count: ${request.fields.length}');
+      print('Files count: ${request.files.length}');
+      print('Starting request.send() through custom HTTP client...');
+
+      // مهم:
+      // به جای request.send() از _httpClient.send(request) استفاده می‌کنیم
+      // تا Multipart هم از Proxy استفاده کند.
+      final streamedResponse = await _httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+
+      print('request.send() completed');
+
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 401 && requiresAuth) {
         final refreshed = await _refreshAccessToken();
+
         if (refreshed) {
           return await postMultipart(
             endpoint,
@@ -154,6 +218,7 @@ class ApiClient {
           );
         } else {
           await _tokenStorage.clearTokens();
+
           throw ApiException(
             'نشست شما منقضی شده است. لطفاً دوباره وارد شوید.',
             statusCode: 401,
@@ -166,12 +231,16 @@ class ApiClient {
       throw ApiException('زمان اتصال به سرور به پایان رسید.');
     } on ApiException {
       rethrow;
-    } catch (_) {
+    } catch (e) {
+      print('Multipart error: $e');
       throw ApiException('خطا در برقراری ارتباط با سرور.');
     }
   }
 
-  /// درخواست PATCH با `multipart/form-data` (برای ویرایش تصویر).
+  // ============================================================
+  // PATCH MULTIPART
+  // ============================================================
+
   Future<dynamic> patchMultipart(
     String endpoint, {
     Map<String, String>? fields,
@@ -188,17 +257,20 @@ class ApiClient {
 
     if (requiresAuth) {
       final accessToken = await _tokenStorage.getAccessToken();
+
       if (accessToken == null || accessToken.isEmpty) {
         throw ApiException(
           'برای انجام این درخواست باید وارد حساب شوید.',
           statusCode: 401,
         );
       }
+
       requestHeaders['Authorization'] = 'Bearer $accessToken';
     }
 
     try {
       final request = http.MultipartRequest('PATCH', uri);
+
       request.headers.addAll(requestHeaders);
 
       if (fields != null) {
@@ -209,13 +281,23 @@ class ApiClient {
         request.files.addAll(files);
       }
 
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 30),
-      );
+      print('=== MULTIPART DEBUG ===');
+      print('PATCH URL: $uri');
+      print('Fields count: ${request.fields.length}');
+      print('Files count: ${request.files.length}');
+      print('Starting request.send() through custom HTTP client...');
+
+      final streamedResponse = await _httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+
+      print('request.send() completed');
+
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 401 && requiresAuth) {
         final refreshed = await _refreshAccessToken();
+
         if (refreshed) {
           return await patchMultipart(
             endpoint,
@@ -226,6 +308,7 @@ class ApiClient {
           );
         } else {
           await _tokenStorage.clearTokens();
+
           throw ApiException(
             'نشست شما منقضی شده است. لطفاً دوباره وارد شوید.',
             statusCode: 401,
@@ -238,10 +321,15 @@ class ApiClient {
       throw ApiException('زمان اتصال به سرور به پایان رسید.');
     } on ApiException {
       rethrow;
-    } catch (_) {
+    } catch (e) {
+      print('Multipart PATCH error: $e');
       throw ApiException('خطا در برقراری ارتباط با سرور.');
     }
   }
+
+  // ============================================================
+  // GENERAL REQUEST
+  // ============================================================
 
   Future<dynamic> _request({
     required String method,
@@ -308,10 +396,15 @@ class ApiClient {
       throw ApiException('زمان اتصال به سرور به پایان رسید.');
     } on ApiException {
       rethrow;
-    } catch (_) {
+    } catch (e) {
+      print('HTTP request error: $e');
       throw ApiException('خطا در برقراری ارتباط با سرور.');
     }
   }
+
+  // ============================================================
+  // SEND REQUEST
+  // ============================================================
 
   Future<http.Response> _sendRequest({
     required String method,
@@ -323,27 +416,27 @@ class ApiClient {
 
     switch (method) {
       case 'GET':
-        return http
+        return _httpClient
             .get(uri, headers: headers)
             .timeout(const Duration(seconds: 20));
 
       case 'POST':
-        return http
+        return _httpClient
             .post(uri, headers: headers, body: encodedBody)
             .timeout(const Duration(seconds: 20));
 
       case 'PUT':
-        return http
+        return _httpClient
             .put(uri, headers: headers, body: encodedBody)
             .timeout(const Duration(seconds: 20));
 
       case 'PATCH':
-        return http
+        return _httpClient
             .patch(uri, headers: headers, body: encodedBody)
             .timeout(const Duration(seconds: 20));
 
       case 'DELETE':
-        return http
+        return _httpClient
             .delete(uri, headers: headers)
             .timeout(const Duration(seconds: 20));
 
@@ -351,6 +444,10 @@ class ApiClient {
         throw ApiException('HTTP method is not supported: $method');
     }
   }
+
+  // ============================================================
+  // REFRESH TOKEN
+  // ============================================================
 
   Future<bool> _refreshAccessToken() async {
     if (_isRefreshing) {
@@ -368,7 +465,9 @@ class ApiClient {
 
       final uri = Uri.parse('$baseUrl${ApiEndpoints.refresh}');
 
-      final response = await http
+      // مهم:
+      // این درخواست هم باید از همان Proxy استفاده کند.
+      final response = await _httpClient
           .post(
             uri,
             headers: {
@@ -401,12 +500,17 @@ class ApiClient {
       );
 
       return true;
-    } catch (_) {
+    } catch (e) {
+      print('Token refresh error: $e');
       return false;
     } finally {
       _isRefreshing = false;
     }
   }
+
+  // ============================================================
+  // RESPONSE HANDLER
+  // ============================================================
 
   dynamic _handleResponse(http.Response response) {
     final statusCode = response.statusCode;
@@ -430,6 +534,10 @@ class ApiClient {
       statusCode: statusCode,
     );
   }
+
+  // ============================================================
+  // ERROR MESSAGE
+  // ============================================================
 
   String _extractErrorMessage(dynamic data, int statusCode) {
     if (data is Map<String, dynamic>) {

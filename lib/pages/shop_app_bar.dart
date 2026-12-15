@@ -3,7 +3,6 @@ import '../../theme.dart';
 import '../../responsive.dart';
 import 'shop_search_bar.dart';
 import 'cart_badge.dart';
-import 'notification_button.dart';
 import 'profile_avatar_button.dart';
 
 @immutable
@@ -15,8 +14,6 @@ class ShopAppBarConfig {
   final VoidCallback onSearchTap;
   final int cartItemCount;
   final VoidCallback onCartTap;
-  final bool hasUnreadNotifications;
-  final VoidCallback onNotificationTap;
   final bool isLoggedIn;
   final String? currentUserName;
   final VoidCallback onProfileTap;
@@ -29,8 +26,6 @@ class ShopAppBarConfig {
     required this.onSearchTap,
     required this.cartItemCount,
     required this.onCartTap,
-    required this.hasUnreadNotifications,
-    required this.onNotificationTap,
     required this.isLoggedIn,
     this.currentUserName,
     required this.onProfileTap,
@@ -235,10 +230,6 @@ class _TopActionsRow extends StatelessWidget {
             ),
           ),
           CartBadge(itemCount: config.cartItemCount, onTap: config.onCartTap),
-          NotificationButton(
-            hasUnread: config.hasUnreadNotifications,
-            onTap: config.onNotificationTap,
-          ),
           ProfileAvatarButton(
             isLoggedIn: config.isLoggedIn,
             displayName: config.currentUserName,

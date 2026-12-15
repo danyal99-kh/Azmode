@@ -33,7 +33,7 @@ class CartService {
       body: {
         'product': productId,
         'quantity': quantity,
-        if (selectedColor != null) 'selected_color': selectedColor,
+        'selected_color': ?selectedColor,
       },
     );
 

@@ -43,12 +43,11 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    debugPrint('LoginPage: login success=$success, isAdmin=${authProvider.isAdmin}, errorMessage=${authProvider.errorMessage}');
+
     if (success) {
-      if (authProvider.isAdmin) {
-        context.go('/admin');
-      } else {
-        context.go('/');
-      }
+      debugPrint('LoginPage: هدایت به / (صفحه اصلی)');
+      context.go('/');
     }
   }
 

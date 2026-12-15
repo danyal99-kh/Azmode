@@ -6,12 +6,13 @@ import 'dart:typed_data';
 import 'package:azmode/model.dart';
 import 'package:azmode/models/proforma_item.dart';
 import 'package:azmode/models/proforma.dart';
+import 'package:azmode/pages/price_utils.dart';
 import 'package:azmode/pages/product_image.dart';
 import 'package:azmode/providers/auth_provider.dart';
 import 'package:azmode/providers/proforma_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart' as intl;
+
 import '../theme.dart';
 import '../responsive.dart';
 import '../store_provider.dart';
@@ -98,6 +99,14 @@ class _AdminPageState extends State<AdminPage> {
                   : const Icon(Icons.refresh),
               onPressed: store.isRefreshing ? null : _refreshAll,
               tooltip: 'بروزرسانی',
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () {
+                context.read<AuthProvider>().logout();
+                context.go('/login');
+              },
+              tooltip: 'خروج از حساب',
             ),
           ],
           bottom: TabBar(
@@ -256,9 +265,7 @@ class _AdminCategoriesTabState extends State<_AdminCategoriesTab> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('حذف'),
           ),
         ],
@@ -622,10 +629,8 @@ class _AdminProductsTabState extends State<_AdminProductsTab> {
   void _showProductDialog(BuildContext context, [Product? product]) {
     showDialog(
       context: context,
-      builder: (dialogContext) => _ProductFormDialog(
-        product: product,
-        onSaved: () {},
-      ),
+      builder: (dialogContext) =>
+          _ProductFormDialog(product: product, onSaved: () {}),
     );
   }
 
@@ -646,9 +651,7 @@ class _AdminProductsTabState extends State<_AdminProductsTab> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('حذف'),
           ),
         ],
@@ -1448,11 +1451,7 @@ class _AdminInvoicesTabState extends State<_AdminInvoicesTab> {
                         order,
                         ProformaStatus.rejected,
                       ),
-                      onApprove: () => _updateStatus(
-                        context,
-                        order,
-                        ProformaStatus.approved,
-                      ),
+                      onApprove: () => _approveWithDiscount(context, order),
                     ),
                   ],
                 ),
@@ -1480,6 +1479,14 @@ class _AdminInvoicesTabState extends State<_AdminInvoicesTab> {
         SnackBar(content: Text(error), backgroundColor: AppColors.error),
       );
     }
+  }
+
+  /// تایید فاکتور — ابتدا دیالوگ درصد تخفیف هر محصول باز می‌شود.
+  void _approveWithDiscount(BuildContext context, ProformaOrder order) {
+    showDialog(
+      context: context,
+      builder: (context) => _ApproveDiscountDialog(order: order),
+    );
   }
 
   String _statusText(ProformaStatus status) {
@@ -1587,12 +1594,7 @@ class _InvoiceItemRow extends StatelessWidget {
             style: context.textStyles.bodyMedium,
           );
 
-          final priceText = Text(
-            '${item.totalPrice} تومان',
-            style: context.textStyles.bodyMedium?.bold,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          );
+          final priceText = _ItemPrice(item: item);
 
           if (isNarrow) {
             return Column(
@@ -1615,6 +1617,334 @@ class _InvoiceItemRow extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// مبلغ یک ردیف فاکتور؛ اگر تخفیف داشته باشد قیمت اصلی خط‌خورده،
+/// مبلغ بعد از تخفیف و برچسب درصد نمایش داده می‌شود.
+class _ItemPrice extends StatelessWidget {
+  final ProformaOrderItem item;
+  const _ItemPrice({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final rs = context.rs;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (item.hasDiscount)
+          Text(
+            formatToman(item.originalTotalPrice),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.bodySmall
+                ?.withColor(AppColors.outlineGray)
+                .copyWith(decoration: TextDecoration.lineThrough),
+          ),
+        Text(
+          formatToman(item.totalPrice),
+          style: context.textStyles.bodyMedium?.bold,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (item.hasDiscount) ...[
+          SizedBox(height: rs.xs * 0.4),
+          Text(
+            '${percentLabel(item.discountPercent)}٪ تخفیف',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.bodySmall
+                ?.withColor(AppColors.success)
+                .bold,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// دیالوگ «تایید فاکتور» — ادمین می‌تواند برای هر محصول یک درصد تخفیف
+/// جداگانه وارد کند و مبلغ نهایی را همان‌جا ببیند.
+class _ApproveDiscountDialog extends StatefulWidget {
+  final ProformaOrder order;
+  const _ApproveDiscountDialog({required this.order});
+
+  @override
+  State<_ApproveDiscountDialog> createState() =>
+      _ApproveDiscountDialogState();
+}
+
+class _ApproveDiscountDialogState extends State<_ApproveDiscountDialog> {
+  late final List<TextEditingController> _percentControllers;
+  bool _isSubmitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _percentControllers = widget.order.items
+        .map(
+          (item) => TextEditingController(
+            text: item.discountPercent > 0
+                ? percentLabel(item.discountPercent)
+                : '',
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _percentControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  double _percentAt(int index) {
+    return double.tryParse(_percentControllers[index].text.trim()) ?? 0;
+  }
+
+  /// مبلغ هر ردیف بعد از تخفیفی که همان لحظه تایپ شده — با همان قاعده‌ی
+  /// `discountedUnitPrice` مدل تا با جمع کل فاکتور یکی باشد.
+  double _lineTotalAt(ProformaOrderItem item, int index) {
+    final percent = _percentAt(index).clamp(0.0, 100.0).toDouble();
+    final discountedUnit = double.parse(
+      (item.unitPrice * (100 - percent) / 100).toStringAsFixed(2),
+    );
+    return discountedUnit * item.quantity;
+  }
+
+  double get _totalAfterDiscount {
+    var total = 0.0;
+    for (final entry in widget.order.items.asMap().entries) {
+      total += _lineTotalAt(entry.value, entry.key);
+    }
+    return total;
+  }
+
+  String? _validate() {
+    for (final controller in _percentControllers) {
+      final text = controller.text.trim();
+      if (text.isEmpty) continue;
+
+      final value = double.tryParse(text);
+      if (value == null || value < 0 || value > 100) {
+        return 'درصد تخفیف باید عددی بین ۰ تا ۱۰۰ باشد.';
+      }
+    }
+    return null;
+  }
+
+  List<Map<String, dynamic>> _buildDiscounts() {
+    final discounts = <Map<String, dynamic>>[];
+
+    for (final entry in widget.order.items.asMap().entries) {
+      final percent = _percentAt(entry.key);
+      if (percent > 0) {
+        discounts.add({
+          'item_id': entry.value.id,
+          'discount_percent': percent,
+        });
+      }
+    }
+
+    return discounts;
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+
+    final validationError = _validate();
+    if (validationError != null) {
+      setState(() => _error = validationError);
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    final error = await context.read<ProformaProvider>().updateOrderStatus(
+      widget.order,
+      ProformaStatus.approved,
+      discounts: _buildDiscounts(),
+    );
+
+    if (!mounted) return;
+
+    if (error != null) {
+      setState(() {
+        _isSubmitting = false;
+        _error = error;
+      });
+      return;
+    }
+
+    context.pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('فاکتور #${widget.order.id} تایید شد.'),
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rs = context.rs;
+
+    return AlertDialog(
+      title: Text(
+        'تایید فاکتور #${widget.order.id}',
+        style: context.textStyles.titleMedium?.bold,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: dialogWidth(context)),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'برای هر محصول درصد تخفیف جداگانه وارد کنید (۰ تا ۱۰۰).',
+                style: context.textStyles.bodyMedium,
+              ),
+              SizedBox(height: rs.sm),
+              for (final entry in widget.order.items.asMap().entries)
+                _DiscountRow(
+                  item: entry.value,
+                  controller: _percentControllers[entry.key],
+                  lineTotal: _lineTotalAt(entry.value, entry.key),
+                  enabled: !_isSubmitting,
+                  onChanged: () => setState(() {}),
+                ),
+              Divider(height: rs.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'جمع پس از تخفیف:',
+                    style: context.textStyles.titleMedium,
+                  ),
+                  SizedBox(width: rs.sm),
+                  Flexible(
+                    child: Text(
+                      formatToman(_totalAfterDiscount),
+                      textAlign: TextAlign.left,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textStyles.titleMedium?.bold
+                          .withColor(AppColors.deepTeal),
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                SizedBox(height: rs.sm),
+                Text(
+                  _error!,
+                  style: context.textStyles.bodySmall?.withColor(
+                    AppColors.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => context.pop(),
+          child: const Text('انصراف'),
+        ),
+        ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('تایید و اعمال تخفیف'),
+        ),
+      ],
+    );
+  }
+}
+
+/// یک ردیف داخل دیالوگ تایید: نام محصول + فیلد درصد + مبلغ بعد از تخفیف.
+class _DiscountRow extends StatelessWidget {
+  final ProformaOrderItem item;
+  final TextEditingController controller;
+  final double lineTotal;
+  final bool enabled;
+  final VoidCallback onChanged;
+
+  const _DiscountRow({
+    required this.item,
+    required this.controller,
+    required this.lineTotal,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final rs = context.rs;
+    final name =
+        '${item.productName} (x${item.quantity})'
+        '${item.selectedColor != null && item.selectedColor!.trim().isNotEmpty ? ' - ${item.selectedColor}' : ''}';
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: rs.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.bodyMedium?.bold,
+          ),
+          SizedBox(height: rs.xs * 0.5),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  enabled: enabled,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => onChanged(),
+                  decoration: const InputDecoration(
+                    labelText: 'تخفیف٪',
+                    isDense: true,
+                    suffixText: '٪',
+                  ),
+                ),
+              ),
+              SizedBox(width: rs.sm),
+              Flexible(
+                child: Text(
+                  formatToman(lineTotal),
+                  textAlign: TextAlign.left,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textStyles.bodyMedium?.bold,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1833,10 +2163,10 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
 
     try {
       await context.read<StoreProvider>().adjustStock(
-            widget.product.id,
-            change,
-            _reasonCtrl.text,
-          );
+        widget.product.id,
+        change,
+        _reasonCtrl.text,
+      );
       if (mounted) {
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1926,7 +2256,8 @@ class _AdminPackagingTypesTab extends StatefulWidget {
   const _AdminPackagingTypesTab({this.onRefresh});
 
   @override
-  State<_AdminPackagingTypesTab> createState() => _AdminPackagingTypesTabState();
+  State<_AdminPackagingTypesTab> createState() =>
+      _AdminPackagingTypesTabState();
 }
 
 class _AdminPackagingTypesTabState extends State<_AdminPackagingTypesTab> {
@@ -2081,8 +2412,10 @@ class _AdminPackagingTypesTabState extends State<_AdminPackagingTypesTab> {
               final name = controller.text.trim();
               if (name.isEmpty) return;
               try {
-                await context.read<StoreProvider>()
-                    .updatePackagingType(type.id, name);
+                await context.read<StoreProvider>().updatePackagingType(
+                  type.id,
+                  name,
+                );
                 if (ctx.mounted) Navigator.of(ctx).pop();
               } catch (e) {
                 if (ctx.mounted) {

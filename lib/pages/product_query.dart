@@ -92,7 +92,7 @@ class ProductQuery {
   /// نمونه‌ی نگاشت به Query Parameter برای API واقعی.
   Map<String, String> toQueryParameters() => {
     if (normalizeFa(search).isNotEmpty) 'q': search.trim(),
-    if (categoryId != null) 'category': categoryId!,
+    'category': ?categoryId,
     'sort': switch (sort) {
       ProductSort.newest => 'newest',
       ProductSort.priceAsc => 'price_asc',

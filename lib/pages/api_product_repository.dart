@@ -22,7 +22,7 @@ class ApiProductRepository implements ProductRepository {
        _apiClient = apiClient;
 
   /// مثال:
-  /// http://192.168.1.100:8000
+  /// https://www.azmoodeh-sevice.ir
   ///
   /// نباید /api/products/ داشته باشد.
   final String baseUrl;
@@ -170,43 +170,70 @@ class ApiProductRepository implements ProductRepository {
   List<http.MultipartFile> _buildImageFiles(Product product) {
     final files = <http.MultipartFile>[];
 
+    print('=== PRODUCT IMAGE DEBUG ===');
+    print('imageSource: ${product.imageSource}');
+    print('imageUrl length: ${product.imageUrl.length}');
+
     if (product.imageSource != ProductImageSource.base64) {
+      print('Image is not base64 -> no file');
       return files;
     }
 
     final raw = product.imageUrl.trim();
-    if (raw.isEmpty) return files;
 
-    // Handle data URI: data:image/png;base64,iVBORw0KGgo...
+    if (raw.isEmpty) {
+      print('Image data is empty');
+      return files;
+    }
+
     String base64Data = raw;
+
     if (raw.startsWith('data:')) {
       final commaIndex = raw.indexOf(',');
-      if (commaIndex == -1) return files;
+
+      if (commaIndex == -1) {
+        print('Invalid data URI: no comma');
+        return files;
+      }
+
       final header = raw.substring(0, commaIndex);
-      if (!header.contains('base64')) return files;
+      print('Data URI header: $header');
+
+      if (!header.contains('base64')) {
+        print('Data URI does not contain base64');
+        return files;
+      }
+
       base64Data = raw.substring(commaIndex + 1);
     }
 
+    print('Base64 length: ${base64Data.length}');
+
     try {
       final bytes = base64Decode(base64Data);
-      if (bytes.isEmpty) return files;
 
-      // Detect extension from data URI or default to .jpg
-      String ext = 'jpg';
-      if (raw.startsWith('data:image/')) {
-        final mimeMatch = RegExp(r'data:image/(\w+);').firstMatch(raw);
-        if (mimeMatch != null) {
-          ext = mimeMatch.group(1) ?? 'jpg';
-          if (ext == 'jpeg') ext = 'jpg';
-        }
+      print('Decoded image bytes: ${bytes.length}');
+
+      if (bytes.isEmpty) {
+        print('Decoded image is empty');
+        return files;
       }
 
-      files.add(http.MultipartFile.fromBytes(
+      final file = http.MultipartFile.fromBytes(
         'image',
         bytes,
-        filename: 'product_${product.id}.$ext',
-      ));
-    } catch (_) {}
+        filename: 'product_image.jpg',
+      );
+
+      files.add(file);
+
+      print('Multipart image created successfully');
+      print('Multipart files count: ${files.length}');
+    } catch (e, stackTrace) {
+      print('IMAGE DECODE ERROR: $e');
+      print(stackTrace);
+      rethrow;
+    }
 
     return files;
   }
@@ -246,10 +273,16 @@ class ApiProductRepository implements ProductRepository {
       request.headers.addAll(_headers());
       request.fields.addAll(fields);
       request.files.addAll(files);
+      print('=== MULTIPART DEBUG ===');
+      print('POST URL: $uri');
+      print('Fields count: ${request.fields.length}');
+      print('Files count: ${request.files.length}');
+      print('Starting request.send()...');
 
       final streamedResponse = await request.send().timeout(
-            const Duration(seconds: 30),
-          );
+        const Duration(seconds: 30),
+      );
+      print('request.send() completed');
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -300,6 +333,20 @@ class ApiProductRepository implements ProductRepository {
 
   @override
   Future<void> deleteProduct(String id) async {
+    final apiClient = _apiClient;
+    if (apiClient != null) {
+      try {
+        await apiClient.delete(
+          '$_productsPath$id/',
+          requiresAuth: true,
+        );
+      } on ApiException catch (e) {
+        throw DataException(_mapErrorKind(e), e.message);
+      }
+      return;
+    }
+
+    // Fallback: use http.Client directly (for backward compatibility)
     try {
       final uri = Uri.parse(baseUrl).resolve('$_productsPath$id/');
 
@@ -322,6 +369,17 @@ class ApiProductRepository implements ProductRepository {
     } catch (e) {
       throw DataException(DataErrorKind.unknown, e.toString());
     }
+  }
+
+  DataErrorKind _mapErrorKind(ApiException e) {
+    final code = e.statusCode;
+    if (code != null) {
+      if (code >= 500) return DataErrorKind.server;
+      if (code == 408 || code == 429) return DataErrorKind.timeout;
+      if (code == 401 || code == 403) return DataErrorKind.unknown;
+      if (code >= 400 && code < 500) return DataErrorKind.server;
+    }
+    return DataErrorKind.unknown;
   }
 
   @override
@@ -353,12 +411,10 @@ class ApiProductRepository implements ProductRepository {
     if (product.sku != null && product.sku!.isNotEmpty) {
       fields['sku'] = product.sku!;
     }
-    if (product.specifications != null &&
-        product.specifications!.isNotEmpty) {
+    if (product.specifications != null && product.specifications!.isNotEmpty) {
       fields['specifications'] = product.specifications!;
     }
-    if (product.packagingType != null &&
-        product.packagingType!.id.isNotEmpty) {
+    if (product.packagingType != null && product.packagingType!.id.isNotEmpty) {
       fields['packaging_type'] = product.packagingType!.id;
     }
 

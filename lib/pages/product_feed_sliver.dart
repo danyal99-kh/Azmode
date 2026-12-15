@@ -49,7 +49,7 @@ class ProductFeedSliver extends StatelessWidget {
             aspect: aspect,
             skeletonRows: 3,
             itemCount: 0,
-            itemBuilder: (_, __) => const SizedBox.shrink(),
+            itemBuilder: (_, _) => const SizedBox.shrink(),
           );
         }
 
@@ -134,7 +134,7 @@ class ProductFeedSliver extends StatelessWidget {
             ),
             delegate: SliverChildBuilderDelegate(
               skeletonRows > 0
-                  ? (_, __) => const ProductCardSkeleton()
+                  ? (_, _) => const ProductCardSkeleton()
                   : itemBuilder,
               childCount: skeletonRows > 0 ? cols * skeletonRows : itemCount,
               addAutomaticKeepAlives: false,

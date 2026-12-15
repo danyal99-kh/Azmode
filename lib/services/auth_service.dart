@@ -1,7 +1,9 @@
+import 'dart:convert';
+
 import 'package:azmode/Core/api/api_client.dart';
 import 'package:azmode/Core/api/api_endpoints.dart';
 import 'package:azmode/Core/storage/token_storage.dart';
-
+import 'package:flutter/foundation.dart';
 
 import '../models/user.dart';
 
@@ -46,6 +48,22 @@ class AuthService {
       refreshToken: refreshToken,
     );
 
+    // DEBUG: Decode JWT payload to inspect claims
+    try {
+      final parts = accessToken.split('.');
+      if (parts.length == 3) {
+        final payload = parts[1];
+        final normalized = base64Url.normalize(payload);
+        final decoded = utf8.decode(base64Url.decode(normalized));
+        final Map<String, dynamic> claims = jsonDecode(decoded);
+        debugPrint('========== JWT PAYLOAD ==========');
+        claims.forEach((key, value) {
+          debugPrint('$key: $value');
+        });
+        debugPrint('=================================');
+      }
+    } catch (_) {}
+
     return getCurrentUser();
   }
 
@@ -60,6 +78,11 @@ class AuthService {
         'اطلاعات کاربر نامعتبر است.',
       );
     }
+
+    debugPrint('========== ME API RESPONSE ==========');
+    debugPrint('Status Code: 200');
+    debugPrint('Response: $response');
+    debugPrint('======================================');
 
     return User.fromJson(response);
   }

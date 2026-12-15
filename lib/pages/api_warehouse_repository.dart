@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
 import '../Core/api/api_client.dart';
@@ -12,12 +10,10 @@ class ApiWarehouseRepository {
     http.Client? client,
     this.accessToken,
     ApiClient? apiClient,
-  }) : _client = client ?? http.Client(),
-       _apiClient = apiClient;
+  }) : _apiClient = apiClient;
 
   final String baseUrl;
   final String? accessToken;
-  final http.Client _client;
   final ApiClient? _apiClient;
 
   /// ثبت تغییر موجودی در Backend.

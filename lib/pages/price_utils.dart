@@ -16,3 +16,11 @@ String formatToman(num amount) {
 String formatPrice(num amount) {
   return _priceFormat.format(amount);
 }
+
+/// برچسب درصد تخفیف بدون اعشار اضافه — percentLabel(10) → "10"
+/// percentLabel(10.5) → "10.5"
+String percentLabel(double value) {
+  return value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
+}

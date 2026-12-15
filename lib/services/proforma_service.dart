@@ -36,11 +36,21 @@ class ProformaService {
   }
 
   /// فقط ادمین — تایید/رد سفارش.
-  Future<void> updateStatus(int orderId, ProformaStatus status) async {
+  ///
+  /// در زمان تایید (`approved`) می‌توان برای هر ردیف یک درصد تخفیف جداگانه
+  /// فرستاد: `discounts = [{'item_id': 12, 'discount_percent': 10.5}, ...]`
+  Future<void> updateStatus(
+    int orderId,
+    ProformaStatus status, {
+    List<Map<String, dynamic>> discounts = const [],
+  }) async {
     await apiClient.patch(
       '${ApiEndpoints.orders}$orderId/status/',
       requiresAuth: true,
-      body: {'status': proformaStatusToKey(status)},
+      body: {
+        'status': proformaStatusToKey(status),
+        if (discounts.isNotEmpty) 'discounts': discounts,
+      },
     );
   }
 

@@ -65,7 +65,7 @@ class PopularCategoriesSection extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: rs.md),
             itemCount: categories.length,
-            separatorBuilder: (_, __) => SizedBox(width: rs.sm),
+            separatorBuilder: (_, _) => SizedBox(width: rs.sm),
             itemBuilder: (context, index) {
               final cat = categories[index];
               return _PopularCategoryCard(

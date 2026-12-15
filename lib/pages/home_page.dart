@@ -2,6 +2,7 @@ import 'package:azmode/pages/product_feed_controller.dart';
 import 'package:azmode/providers/auth_provider.dart';
 import 'package:azmode/providers/cart_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../model.dart';
@@ -117,11 +118,9 @@ class _HomePageState extends State<HomePage> {
           color: AppColors.deepTeal,
           onRefresh: _onRefresh,
           child: CustomScrollView(
+            scrollCacheExtent: ScrollCacheExtent.pixels(600),
             controller: _scroll.controller,
             physics: const AlwaysScrollableScrollPhysics(),
-            // کمی جلوتر از Viewport بساز تا اسکرول سریع سفید نشود؛
-            // ولی نه آن‌قدر که عکس‌های زیادی بی‌دلیل دانلود شود.
-            cacheExtent: 600,
             slivers: [
               _HomeAppBar(
                 searchController: _searchController,

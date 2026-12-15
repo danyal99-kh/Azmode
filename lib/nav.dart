@@ -62,11 +62,7 @@ class AppRouter {
         // کاربر وارد شده و نباید دوباره Login را ببیند.
         if (authStatus == AuthStatus.authenticated) {
           if (isLoginPage) {
-            return authProvider.isAdmin ? AppRoutes.admin : AppRoutes.home;
-          }
-          // ادمین باید به بخش مدیریت هدایت شود.
-          if (authProvider.isAdmin && state.matchedLocation == AppRoutes.home) {
-            return AppRoutes.admin;
+            return AppRoutes.home;
           }
           // کاربر غیرادمین نباید به بخش مدیریت دسترسی داشته باشد.
           if (!authProvider.isAdmin && isAdminPage) {

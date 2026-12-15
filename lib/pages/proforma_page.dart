@@ -87,7 +87,7 @@ class _ProformaPageState extends State<ProformaPage> {
               ListView.separated(
                 padding: EdgeInsets.all(context.rs.md),
                 itemCount: orders.length,
-                separatorBuilder: (_, __) => SizedBox(height: context.rs.md),
+                separatorBuilder: (_, _) => SizedBox(height: context.rs.md),
                 itemBuilder: (context, index) {
                   return _OrderCard(order: orders[index]);
                 },
@@ -313,11 +313,35 @@ class _OrderItemRow extends StatelessWidget {
       style: nameStyle,
     );
 
-    final priceText = Text(
-      formatToman(item.totalPrice),
-      style: context.textStyles.bodyMedium?.bold,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    final priceText = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (item.hasDiscount)
+          Text(
+            formatToman(item.originalTotalPrice),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.bodySmall
+                ?.withColor(AppColors.outlineGray)
+                .copyWith(decoration: TextDecoration.lineThrough),
+          ),
+        Text(
+          formatToman(item.totalPrice),
+          style: context.textStyles.bodyMedium?.bold,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (item.hasDiscount)
+          Text(
+            '${percentLabel(item.discountPercent)}٪ تخفیف',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.bodySmall
+                ?.withColor(AppColors.success)
+                .bold,
+          ),
+      ],
     );
 
     final colorName = item.selectedColor;
